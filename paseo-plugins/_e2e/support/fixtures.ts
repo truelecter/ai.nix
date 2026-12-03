@@ -13,7 +13,8 @@ export const test = base.extend<
 >({
   // Every page is kept off the user's own daemon (the default port 6767), as Paseo's suite does,
   // starts past Paseo's first-run setup (it opens over the app while the daemon has no projects;
-  // Paseo's suite marks it done the same way), and a failing test gets the browser console attached.
+  // Paseo's suite marks it done the same way) and its per-plugin "Allow plugin in this app?" prompt
+  // (the General settings bypass), and a failing test gets the browser console attached.
   guard: [
     async ({ page }, provide, testInfo) => {
       await page.route(/:6767\b/, (route) => route.abort());
@@ -26,6 +27,7 @@ export const test = base.extend<
             "@paseo:onboarding",
             JSON.stringify({ completedAt: new Date(0).toISOString() }),
           );
+        localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true");
       });
       const lines: string[] = [];
       page.on("console", (message) =>

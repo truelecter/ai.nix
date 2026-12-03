@@ -3,9 +3,9 @@ import { expect, openAgent, openApp, test } from "../support/fixtures";
 import { env } from "../support/env";
 import { createMockAgent, finishTurn } from "../support/paseo";
 
-// Paseo tags each timeline row with `data-history-row-id`; rows a plugin's renderer draws are
-// prefixed with the plugin id.
-const PLUGIN_ROW = '[data-history-row-id^="beautiful-chat/"]';
+// Paseo tags each timeline row with `data-history-row-id`; since 0.19 a row a plugin's renderer
+// draws has the JSON id `["<plugin id>", "<source row id>", "<plugin item id>"]`.
+const PLUGIN_ROW = `[data-history-row-id^='["beautiful-chat",']`;
 
 // Since 0.14 Paseo folds a finished turn into one summary line by default (Settings > Chat
 // display: collapse turns), so the plugin's rows mount only once the turn is opened.

@@ -113,11 +113,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796385945,
-        "narHash": "sha256-9bVyA+WWXeH8xYcsrBXvkben4kINoF8A1ZkJ08TTL+c=",
+        "lastModified": 1796486301,
+        "narHash": "sha256-UC6sIMyVNPt5prw6omtpTjNZWBdZxShjJgWhiNU+B2o=",
         "owner": "truelecter",
         "repo": "paseo",
-        "rev": "3c0d50865dd6ddb83573624c698cbaebf81c71e4",
+        "rev": "12de3169a21a1bb5f89d049fa21cc309d47121e9",
         "type": "github"
       },
       "original": {

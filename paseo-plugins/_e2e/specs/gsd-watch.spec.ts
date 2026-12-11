@@ -104,9 +104,9 @@ test.describe("on a phone", () => {
 
     // openApp waits for the desktop sidebar, which a phone layout keeps in a drawer.
     await page.goto("/");
-    await expect(page.getByText("Add a project", { exact: true })).toBeVisible({
-      timeout: 60_000,
-    });
+    await expect(
+      page.getByRole("textbox", { name: "Message agent..." }),
+    ).toBeVisible({ timeout: 60_000 });
     await page.goto(agentRoute(workspace.workspaceId, agentId));
     const input = page.getByRole("textbox").last();
     await input.click();

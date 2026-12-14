@@ -1,0 +1,7 @@
+{
+  "id": "agent-history",
+  "description": "A History screen with every agent of the host, active and archived, searchable, as Paseo's History page was before 0.21.",
+  "requirements": {
+    "paseo": ">=0.21.0"
+  }
+}

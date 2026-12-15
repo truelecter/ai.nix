@@ -1,8 +1,8 @@
-import type { PluginClientContext } from "@getpaseo/plugin/client";
+import type { PluginClientContext, PluginTimelineTransformerContribution } from "@getpaseo/plugin/client";
 import { z } from "zod";
 import { createSiblingFilter } from "./client/todo-history";
-import { activityStore } from "./client/activity-store";
-import { describeTool } from "./client/tool-kind";
+import { activityStore, transformToolCall } from "./client/activity-store";
+import { preferences, subscribeEnhancerPreferences } from "./client/preferences";
 import {
   ActivityRenderer,
   AskRenderer,
@@ -118,53 +118,19 @@ export default function contribute(client: PluginClientContext) {
     },
   });
 
-  // Tool calls fold into one activity line per turn, or draw as compact rows
-  // when the turn has reasoning or the Combine tool calls setting is off. See
-  // `client/activity-store.ts` for how the run is worked out from transform
-  // order alone.
-  const removeToolTransformer = client.addTimelineTransformer({
+  let combine = preferences.value.combineToolCalls;
+  const toolTransformer: PluginTimelineTransformerContribution<"tool_call"> = {
     id: "omp-activity-tool-call",
     query: { itemType: "tool_call" },
-    transform({ item }) {
-      if (item.type !== "tool_call") return undefined;
-      const name = item.name.toLowerCase();
-      if (name === "ask" || name === "ask_user") {
-        if (item.detail.type !== "plain_text") return undefined;
-        return {
-          items: [
-            {
-              type: "plugin" as const,
-              kind: "omp-ask",
-              version: 1,
-              data: { question: item.detail.label ?? "", answer: item.detail.text ?? "" },
-            },
-          ],
-        };
-      }
-      const described = describeTool(item);
-      const { runId, isAnchor, hasThinking } = activityStore.recordTool({
-        callId: item.callId,
-        name: item.name,
-        status: item.status,
-        ...described,
-      });
-      // Every call keeps an item, so the setting can redraw them in place.
-      const data: JsonValue = hasThinking
-        ? { mode: "solo", runId, callId: item.callId }
-        : isAnchor
-          ? { mode: "group", runId }
-          : { mode: "member", runId, callId: item.callId };
-      return {
-        items: [
-          {
-            type: "plugin" as const,
-            kind: "omp-activity",
-            version: 1,
-            data,
-          },
-        ],
-      };
-    },
+    transform: ({ item }) => transformToolCall(item, activityStore, combine),
+  };
+  let removeToolTransformer = client.addTimelineTransformer(toolTransformer);
+  const stopWatchingCombine = subscribeEnhancerPreferences(() => {
+    if (combine === preferences.value.combineToolCalls) return;
+    combine = preferences.value.combineToolCalls;
+    // Re-register to invalidate Paseo's cached projection, including previously omitted calls.
+    removeToolTransformer();
+    removeToolTransformer = client.addTimelineTransformer(toolTransformer);
   });
 
   const removeActivityRenderer = client.addTimelineRenderer({
@@ -172,7 +138,6 @@ export default function contribute(client: PluginClientContext) {
     version: 1,
     schema: z.discriminatedUnion("mode", [
       z.object({ mode: z.literal("group"), runId: z.number() }),
-      z.object({ mode: z.literal("member"), runId: z.number(), callId: z.string() }),
       z.object({ mode: z.literal("solo"), runId: z.number(), callId: z.string() }),
     ]),
     Component: ActivityRenderer,
@@ -194,6 +159,7 @@ export default function contribute(client: PluginClientContext) {
     removeTodoRenderer();
     removeUserBoundary();
     removeAssistantBoundary();
+    stopWatchingCombine();
     removeToolTransformer();
     removeActivityRenderer();
     removeAskRenderer();

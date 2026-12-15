@@ -28,7 +28,7 @@ A turn that has reasoning is not folded: each tool call draws as its own compact
 
 A transformer sees only the item, not the agent or the row time, so `client/activity-store.ts` works the turns out from the order the host passes items in, with user prompts and assistant replies as boundaries. Prompts and replies themselves stay with Paseo. That order is shared by every agent the app draws, so while other agents stream at the same time their items can steer this one's grouping: another agent's reasoning makes this agent's calls draw as rows, another agent's reply splits a fold in two, and a call can land in another agent's fold and not show in its own chat. Turning **Combine tool calls** off avoids the last two, since every call then draws in its own chat. Paseo's plugin API has no agent or turn id in the transformer input (getpaseo/paseo 0.11.0-beta.5 and `main` as of 2026-10-06), and no upstream issue asks for one yet; renderers do get the agent id.
 
-Every call of a folded run still gets its own timeline item: the first draws the summary and the rest draw nothing. So the setting redraws cards already on screen, without the host transforming the items again.
+Only the first call in a folded run takes up space in the timeline. Open the summary to see each call in its own outlined card. Turn off **Combine tool calls** to show the cards in place. The folding uses [Better Paseo](https://github.com/RoundRedDot/better-paseo#agent-steps)'s approach: omit hidden rows before layout.
 
 ## Questions
 

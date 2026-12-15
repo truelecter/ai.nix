@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useSyncExternalStore } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, type TextStyle, type ViewStyle } from "react-native";
 import { Icon as HostIcon } from "@getpaseo/plugin/client/ui";
 import { Glyph } from "./glyph";
 import { radius, type ExtendedThemeTokens } from "./theme-tokens";
@@ -10,7 +10,6 @@ import { summarizeActivity } from "../tool-kind";
 import { CardTime } from "./card-time";
 
 type ActivityCardProps = ActivityPayload & {
-  combine: boolean;
   /** When this item's call started; nothing shows when undefined. */
   time: string | undefined;
   tokens: ExtendedThemeTokens;
@@ -53,13 +52,22 @@ function runStatus(tools: readonly ToolEntry[]): string {
 function ToolRow({
   entry,
   time,
+  styles,
   tokens,
 }: {
   entry: ToolEntry;
   time?: string;
+  styles: {
+    row: ViewStyle;
+    rowHeader: ViewStyle;
+    rowDetail: ViewStyle;
+    rowLabel: TextStyle;
+    rowPreview: TextStyle;
+    detailText: TextStyle;
+    detailEmpty: TextStyle;
+  };
   tokens: ExtendedThemeTokens;
 }) {
-  const styles = useMemo(() => buildStyles(tokens), [tokens]);
   const [open, setOpen] = useState(false);
   const mark = statusMark(entry.status, tokens);
   return (
@@ -104,11 +112,7 @@ function ToolRow({
 function buildStyles(tokens: ExtendedThemeTokens) {
   return StyleSheet.create({
     card: {
-      // Paseo's wrapper puts SPACING[4] (16px) above and below a plugin row,
-      // and a prose row adds its own SPACING[3] (12px) padding, which it only
-      // drops next to another assistant block. So the space above a card runs
-      // ~28px against the 16px below it. The negative top margin takes that
-      // difference back; the host keeps providing the rest of the gap.
+      // Offset the extra spacing Paseo adds between prose and plugin cards.
       marginTop: -8,
       marginBottom: 0,
       borderRadius: radius.card,
@@ -135,11 +139,9 @@ function buildStyles(tokens: ExtendedThemeTokens) {
     },
     list: {
       gap: 3,
-      paddingHorizontal: 6,
-      paddingBottom: 6,
+      padding: 6,
       borderTopWidth: 1,
       borderTopColor: tokens.borderSubtle,
-      paddingTop: 6,
     },
     soloWrap: {
       marginVertical: 1.5,
@@ -194,23 +196,18 @@ function buildStyles(tokens: ExtendedThemeTokens) {
   });
 }
 
-/**
- * One tool call's item. A folded run's anchor draws the summary line for the
- * whole run and lists the calls when opened; any other item draws its call as
- * a compact row, or nothing for a folded run's later calls. See `activityView`.
- */
 export function ActivityCard(props: ActivityCardProps) {
   const { tokens } = props;
   const styles = useMemo(() => buildStyles(tokens), [tokens]);
   const run = useRun(props.runId);
   const [open, setOpen] = useState(false);
 
-  const view = activityView(props, run, props.combine);
+  const view = activityView(props, run);
   if (view.kind === "none") return null;
   if (view.kind === "row") {
     return (
       <View style={styles.soloWrap}>
-        <ToolRow entry={view.entry} time={props.time} tokens={tokens} />
+        <ToolRow entry={view.entry} time={props.time} styles={styles} tokens={tokens} />
       </View>
     );
   }
@@ -237,7 +234,7 @@ export function ActivityCard(props: ActivityCardProps) {
       {open ? (
         <View style={styles.list}>
           {tools.map((tool) => (
-            <ToolRow key={tool.callId} entry={tool} tokens={tokens} />
+            <ToolRow key={tool.callId} entry={tool} styles={styles} tokens={tokens} />
           ))}
         </View>
       ) : null}

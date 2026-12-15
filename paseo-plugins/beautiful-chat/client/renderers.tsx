@@ -218,12 +218,11 @@ export function ActivityRenderer({
   theme,
   timestamp,
 }: PluginTimelineItemProps<ActivityPayload>) {
-  const { tokens, prefs, time } = useCardTokens(theme.colors, timestamp);
+  const { tokens, time } = useCardTokens(theme.colors, timestamp);
   return (
     <View {...hostFontEscape}>
       <ActivityCard
         {...item.data}
-        combine={prefs.combineToolCalls}
         time={time}
         tokens={tokens}
       />

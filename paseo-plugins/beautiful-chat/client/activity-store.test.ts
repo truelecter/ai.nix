@@ -1,11 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  activityView,
-  createActivityStore,
-  type ActivityView,
-  type ToolEntry,
-} from "./activity-store";
+import { activityView, createActivityStore, transformToolCall, type ToolEntry } from "./activity-store";
 
 const tool = (callId: string, status = "completed"): ToolEntry => ({
   callId,
@@ -21,167 +16,86 @@ const tool = (callId: string, status = "completed"): ToolEntry => ({
 
 const sync = () => createActivityStore({ schedule: (flush) => flush() });
 
-describe("activity store", () => {
-  it("folds a turn without reasoning: the first call anchors the rest", () => {
+describe("tool activity", () => {
+  it("keeps one timeline row for 13 calls, including later status updates", () => {
     const store = sync();
-    const first = store.recordTool(tool("a"));
-    const second = store.recordTool(tool("b"));
-    assert.equal(first.isAnchor, true);
-    assert.equal(first.hasThinking, false);
-    assert.equal(second.isAnchor, false);
-    assert.equal(second.runId, first.runId);
-    assert.deepEqual(
-      store.getRun(first.runId)?.tools.map((t) => t.callId),
-      ["a", "b"],
-    );
-  });
-
-  it("ungroups the tools of a turn that had reasoning first", () => {
-    const store = sync();
-    store.noteThinking();
-    const first = store.recordTool(tool("a"));
-    const second = store.recordTool(tool("b"));
-    assert.equal(first.hasThinking, true);
-    assert.equal(second.hasThinking, true);
-  });
-
-  it("starts a new run at a boundary and forgets the turn's reasoning", () => {
-    const store = sync();
-    store.noteThinking();
-    const before = store.recordTool(tool("a"));
+    const calls = Array.from({ length: 13 }, (_, index) => tool(`call-${index}`));
+    const anchor = store.recordTool(calls[0]!, true)!;
+    const run = store.getRun(anchor.runId);
+    assert.deepEqual(activityView(anchor, run), { kind: "row", entry: calls[0] });
+    for (const call of calls.slice(1)) assert.equal(store.recordTool(call, true), null);
     store.noteBoundary();
-    const after = store.recordTool(tool("b"));
-    assert.notEqual(after.runId, before.runId);
-    assert.equal(after.isAnchor, true);
-    assert.equal(after.hasThinking, false);
+    const failed = { ...calls[7]!, status: "failed", detailText: "permission denied" };
+    assert.equal(store.recordTool(failed, true), null);
+    calls[7] = failed;
+    assert.deepEqual(activityView(anchor, run), { kind: "summary", tools: calls });
   });
 
-  it("closes a folded run when reasoning follows it, so later calls draw solo", () => {
+  it("restores individual rows and folds them again when history is projected again", () => {
     const store = sync();
-    const folded = store.recordTool(tool("a"));
+    const calls = [tool("a"), tool("b"), tool("c")];
+    for (const combine of [true, false, true]) {
+      store.noteBoundary();
+      const payloads = calls.map((call) => store.recordTool(call, combine));
+      const views = payloads.flatMap((payload) =>
+        payload ? [activityView(payload, store.getRun(payload.runId))] : []);
+      assert.deepEqual(views, combine
+        ? [{ kind: "summary", tools: calls }]
+        : calls.map((entry) => ({ kind: "row", entry })));
+    }
+  });
+
+  it("keeps an OMP Ask result between folded calls without reserving a member row", () => {
+    const store = sync();
+    const call = { type: "tool_call", name: "bash", status: "completed", error: null, detail: { type: "shell", command: "pwd" } } as const;
+    assert.equal(transformToolCall({ ...call, callId: "shell-1" }, store, true)?.items[0]?.kind, "omp-activity");
+    const ask = { ...call, name: "ask", callId: "ask-1" };
+    assert.equal(transformToolCall({ ...ask, status: "running", detail: { type: "unknown", input: {}, output: null } }, store, true), undefined);
+    const answer = transformToolCall({ ...ask, detail: { type: "plain_text", label: "Which host?", text: "Local" } }, store, true);
+    assert.deepEqual(answer?.items[0], { type: "plugin", kind: "omp-ask", version: 1, data: { question: "Which host?", answer: "Local" } });
+    assert.deepEqual(transformToolCall({ ...call, callId: "shell-2" }, store, true)?.items, []);
+  });
+
+  it("keeps calls after reasoning separate until the next message", () => {
+    const store = sync();
+    const first = store.recordTool(tool("a"), true)!;
     store.noteThinking();
-    const later = store.recordTool(tool("b"));
-    assert.notEqual(later.runId, folded.runId);
-    assert.equal(later.hasThinking, true);
-    assert.equal(store.getRun(folded.runId)?.tools.length, 1);
-  });
-
-  it("updates a known call in place and keeps its first decision", () => {
-    const store = sync();
-    const first = store.recordTool(tool("a", "running"));
-    store.recordTool(tool("b"));
+    for (const call of [tool("b"), tool("c")]) {
+      const payload = store.recordTool(call, true)!;
+      assert.deepEqual(activityView(payload, store.getRun(payload.runId)), { kind: "row", entry: call });
+      assert.notEqual(first.runId, payload.runId);
+    }
     store.noteBoundary();
-    const update = store.recordTool(tool("a", "completed"));
-    assert.deepEqual(update, first);
-    assert.equal(store.getEntry(first.runId, "a")?.status, "completed");
-    assert.equal(store.getRun(first.runId)?.tools.length, 2);
+    const next = store.recordTool(tool("d"), true)!;
+    assert.equal(store.recordTool(tool("e"), true), null);
+    assert.deepEqual(activityView(next, store.getRun(next.runId)), { kind: "summary", tools: [tool("d"), tool("e")] });
+    assert.deepEqual(activityView(first, store.getRun(first.runId)), { kind: "row", entry: tool("a") });
   });
 
   it("notifies subscribers once per scheduled flush", () => {
     const pending: Array<() => void> = [];
-    const store = createActivityStore({
-      schedule: (flush) => pending.push(flush),
-    });
+    const store = createActivityStore({ schedule: (flush) => pending.push(flush) });
     let calls = 0;
-    store.subscribe(() => {
-      calls += 1;
-    });
-    store.recordTool(tool("a"));
-    store.recordTool(tool("b"));
+    store.subscribe(() => { calls += 1; });
+    store.recordTool(tool("a"), true);
+    store.recordTool(tool("b"), true);
     assert.equal(calls, 0);
     assert.equal(pending.length, 1);
     pending[0]!();
     assert.equal(calls, 1);
   });
 
-  it("drops the oldest runs past the limit", () => {
-    const store = createActivityStore({
-      runLimit: 2,
-      schedule: (flush) => flush(),
-    });
-    const first = store.recordTool(tool("a"));
-    store.noteBoundary();
-    store.recordTool(tool("b"));
-    store.noteBoundary();
-    store.recordTool(tool("c"));
-    assert.equal(store.getRun(first.runId), undefined);
-    // The evicted call is new again: it opens a run of its own.
-    store.noteBoundary();
-    assert.notEqual(store.recordTool(tool("a")).runId, first.runId);
-  });
-});
-
-describe("activityView", () => {
-  const drawn = (view: ActivityView) =>
-    view.kind === "none"
-      ? "none"
-      : view.kind === "row"
-        ? `row:${view.entry.callId}`
-        : `summary:${view.tools.map((t) => t.callId).join(",")}`;
-
-  const foldedRun = () => {
-    const store = sync();
-    const { runId } = store.recordTool(tool("a"));
-    store.recordTool(tool("b"));
-    store.recordTool(tool("c"));
-    return { runId, run: store.getRun(runId) };
-  };
-
-  it("draws the summary on the anchor and nothing on members while combining", () => {
-    const { runId, run } = foldedRun();
-    assert.equal(
-      drawn(activityView({ mode: "group", runId }, run, true)),
-      "summary:a,b,c",
-    );
-    assert.equal(
-      drawn(activityView({ mode: "member", runId, callId: "b" }, run, true)),
-      "none",
-    );
-  });
-
-  it("draws every call of a folded run as its own row with combining off", () => {
-    const { runId, run } = foldedRun();
-    assert.deepEqual(
-      [
-        activityView({ mode: "group", runId }, run, false),
-        activityView({ mode: "member", runId, callId: "b" }, run, false),
-        activityView({ mode: "member", runId, callId: "c" }, run, false),
-      ].map(drawn),
-      ["row:a", "row:b", "row:c"],
-    );
-  });
-
-  it("draws a lone call as a row, not a summary", () => {
-    const store = sync();
-    const { runId } = store.recordTool(tool("a"));
-    assert.equal(
-      drawn(activityView({ mode: "group", runId }, store.getRun(runId), true)),
-      "row:a",
-    );
-  });
-
-  it("draws solo calls as rows whatever the setting", () => {
-    const store = sync();
-    store.noteThinking();
-    const { runId } = store.recordTool(tool("a"));
-    const run = store.getRun(runId);
-    for (const combine of [true, false]) {
-      assert.equal(
-        drawn(activityView({ mode: "solo", runId, callId: "a" }, run, combine)),
-        "row:a",
-      );
+  it("drops the oldest runs and their call indexes together", () => {
+    const store = createActivityStore({ runLimit: 2, schedule: (flush) => flush() });
+    const first = store.recordTool(tool("a"), true)!;
+    for (const id of ["b", "c"]) {
+      store.noteBoundary();
+      store.recordTool(tool(id), true);
     }
-  });
-
-  it("draws nothing for a run or call the store no longer has", () => {
-    const { runId, run } = foldedRun();
-    assert.equal(
-      drawn(activityView({ mode: "group", runId: 999 }, undefined, false)),
-      "none",
-    );
-    assert.equal(
-      drawn(activityView({ mode: "member", runId, callId: "x" }, run, false)),
-      "none",
-    );
+    assert.equal(store.getRun(first.runId), undefined);
+    store.noteBoundary();
+    const replay = store.recordTool(tool("a"), true)!;
+    assert.notEqual(replay.runId, first.runId);
+    assert.deepEqual(activityView(replay, store.getRun(replay.runId)), { kind: "row", entry: tool("a") });
   });
 });

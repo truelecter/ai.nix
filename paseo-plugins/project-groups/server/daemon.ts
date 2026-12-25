@@ -1,6 +1,6 @@
 // Daemon requests the plugin SDK has no call for. The plugin process connects to its own daemon
-// the way Paseo's CLI does: the address from `<home>/paseo.pid`, the token from
-// `<home>/local-credential`, both written by the running daemon. One connection serves every
+// the way Paseo's CLI does: through the owner socket named by `ownerEndpoint` in
+// `<home>/paseo.pid`, which grants owner access without a token. One connection serves every
 // request and is opened again when it drops (a daemon restart changes nothing here).
 
 import { randomUUID } from "node:crypto";
@@ -21,21 +21,23 @@ export function resolvePaseoHome(env: NodeJS.ProcessEnv): string {
   return home ? expandHome(home) : path.join(homedir(), ".paseo");
 }
 
-/** The daemon's listen address from its pid file. */
-export function parseListen(pidFile: string): string {
+/** The daemon's owner endpoint from its pid file. */
+export function parseOwnerEndpoint(pidFile: string): string {
   const value: unknown = JSON.parse(pidFile);
-  const listen =
-    value && typeof value === "object" && "listen" in value ? value.listen : undefined;
-  if (typeof listen !== "string" || listen.trim() === "")
-    throw new Error("The daemon's pid file has no listen address");
-  return listen.trim();
+  const endpoint =
+    value && typeof value === "object" && "ownerEndpoint" in value
+      ? value.ownerEndpoint
+      : undefined;
+  if (typeof endpoint !== "string" || endpoint.trim() === "")
+    throw new Error("The daemon's pid file has no owner endpoint");
+  return endpoint.trim();
 }
 
-async function readText(file: string, what: string): Promise<string> {
+async function readPidFile(file: string): Promise<string> {
   try {
     return await readFile(file, "utf8");
   } catch (error) {
-    throw new Error(`Can't read the daemon's ${what} (${file})`, { cause: error });
+    throw new Error(`Can't read the daemon's pid file (${file})`, { cause: error });
   }
 }
 
@@ -49,12 +51,10 @@ export function createDaemonConnection(env: NodeJS.ProcessEnv = process.env): Da
 
   async function open(): Promise<DaemonClient> {
     const home = resolvePaseoHome(env);
-    const listen = parseListen(await readText(path.join(home, "paseo.pid"), "pid file"));
-    const token = (await readText(path.join(home, "local-credential"), "local credential")).trim();
-    const client = createHostClient(listen, {
+    const endpoint = parseOwnerEndpoint(await readPidFile(path.join(home, "paseo.pid")));
+    const client = createHostClient(endpoint, {
       clientId: `plugin-project-groups-${randomUUID()}`,
       clientType: "cli",
-      localCredential: () => token || undefined,
       connectTimeoutMs: 10_000,
       reconnect: { enabled: false },
     });

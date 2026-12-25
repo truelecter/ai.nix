@@ -18,7 +18,7 @@ Each row shows the workspace (or the project when the workspace has no name) and
 
 ## How it works
 
-The plugin SDK has no call for the agent history, so the client asks the plugin's server through an RPC (`agents.history` in `shared/history.ts`). The server (`server/daemon.ts`) keeps one connection to its own daemon, opened as Paseo's CLI does from the address in `<PASEO_HOME>/paseo.pid` and the token in `<PASEO_HOME>/local-credential`, and sends `fetch_agent_history_request` as Paseo's History page did, sorted by last update, 100 agents a page. **Active** sets `includeArchived: false` and **Archived** sets `archivedOnly: true`, which needs Paseo 0.21. That bundles `@getpaseo/client` into the server entry.
+The plugin SDK has no call for the agent history, so the client asks the plugin's server through an RPC (`agents.history` in `shared/history.ts`). The server (`server/daemon.ts`) keeps one connection to its own daemon, opened as Paseo's CLI does through the owner socket named by `ownerEndpoint` in `<PASEO_HOME>/paseo.pid` (Paseo 0.22 and later), which needs no token, and sends `fetch_agent_history_request` as Paseo's History page did, sorted by last update, 100 agents a page. **Active** sets `includeArchived: false` and **Archived** sets `archivedOnly: true`, which needs Paseo 0.21. That bundles `@getpaseo/client` into the server entry.
 
 `client/time.ts` (date headings and the compact time label) is pure functions with tests.
 

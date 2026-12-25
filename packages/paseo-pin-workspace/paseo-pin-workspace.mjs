@@ -6,6 +6,7 @@
 // `@getpaseo/client` sends. That client is pinned with the plugins' end-to-end suite.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -41,36 +42,37 @@ function readText(file, what) {
   }
 }
 
-// The address the running daemon listens on, from the pid file it writes at start.
-function daemonUrl(home) {
+// The daemon's owner socket, from the pid file it writes at start. A connection on it gets owner
+// access without a token.
+function ownerSocket(home) {
   const pidFile = path.join(home, "paseo.pid");
-  let listen;
+  let endpoint;
   try {
-    listen = JSON.parse(readText(pidFile, "the daemon pid file (is the Paseo daemon running?)")).listen;
+    endpoint = JSON.parse(
+      readText(pidFile, "the daemon pid file (is the Paseo daemon running?)"),
+    ).ownerEndpoint;
   } catch {
     fail(`${pidFile} is not valid JSON`);
   }
-  if (typeof listen !== "string" || listen === "") fail(`${pidFile} has no "listen" address`);
-  if (listen.startsWith("/") || listen.startsWith("unix://")) {
-    fail(`the daemon listens on a socket (${listen}); only TCP addresses are supported`);
-  }
-  return `ws://${listen}/ws`;
+  if (typeof endpoint !== "string" || endpoint === "") fail(`${pidFile} has no "ownerEndpoint"`);
+  return endpoint;
 }
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
 const { workspaceId, pinned } = parseArgs(process.argv.slice(2));
 const home = process.env.PASEO_HOME || path.join(os.homedir(), ".paseo");
-const url = daemonUrl(home);
-const token = readText(path.join(home, "local-credential"), "the local credential").trim();
-if (token === "") fail(`${path.join(home, "local-credential")} is empty`);
+const socketPath = ownerSocket(home);
 
 const client = new DaemonClient({
-  url,
+  url: "ws://localhost/ws",
   clientId: `paseo-pin-workspace-${randomUUID()}`,
   clientType: "cli",
-  localCredential: () => token,
-  webSocketFactory: (wsUrl, options) => new WebSocket(wsUrl, { headers: options?.headers }),
+  webSocketFactory: (wsUrl, options) =>
+    new WebSocket(wsUrl, {
+      headers: options?.headers,
+      createConnection: () => net.connect(socketPath),
+    }),
   logger: silent,
   connectTimeoutMs: 5000,
   reconnect: { enabled: false },
@@ -81,7 +83,7 @@ let failure;
 try {
   await client.connect();
 } catch (error) {
-  failure = `can't connect to the Paseo daemon at ${url}: ${error.message}`;
+  failure = `can't connect to the Paseo daemon at ${socketPath}: ${error.message}`;
 }
 if (!failure) {
   try {

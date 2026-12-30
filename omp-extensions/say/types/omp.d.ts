@@ -49,11 +49,15 @@ declare module "@oh-my-pi/pi-coding-agent" {
     reason?: string;
   }
 
-  export interface ToolExecutionEndEvent {
-    type: "tool_execution_end";
+  export interface ToolResultEvent {
+    type: "tool_result";
     toolCallId: string;
     toolName: string;
     isError: boolean;
+  }
+
+  export interface ToolResultEventResult {
+    additionalContext?: string;
   }
 
   export interface CustomMessagePayload {
@@ -114,8 +118,8 @@ declare module "@oh-my-pi/pi-coding-agent" {
       handler: Handler<ToolCallEvent, ToolCallEventResult>,
     ): void;
     on(
-      event: "tool_execution_end",
-      handler: Handler<ToolExecutionEndEvent>,
+      event: "tool_result",
+      handler: Handler<ToolResultEvent, ToolResultEventResult>,
     ): void;
     registerTool<T>(tool: ToolDefinition<T>): void;
     getActiveTools(): string[];

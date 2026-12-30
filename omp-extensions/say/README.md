@@ -16,6 +16,7 @@ Text that ends a turn is always shown in full. So the model ends its turn with t
   - the last `say` message was written, and no `ask` form was answered since;
   - the same response has at least 200 characters of reply text (`text` blocks, not thinking) before the call;
   - the previous agent run ended with a final reply of at least 200 characters.
+- Adds a hidden reminder to every answered form to call `say` before explaining another question. That is where the model tends to forget the call, and an explanation without it ends the run with no form.
 - A failed form keeps the explanation for the re-ask; an answered one uses it up.
 - After 3 blocked `ask` calls in a row within one agent run, the next one goes through anyway, so an agent that never complies doesn't loop.
 - Sessions without an `ask` tool (subagents, print mode) get no `say` tool either.
@@ -37,7 +38,7 @@ programs.oh-my-pi.extensions = [pkgs.omp-extensions.say];
 
 ## Layout
 
-- `index.ts`: the extension: registers `say`, tracks the streamed message, wires the gate to `tool_call`, `tool_execution_end`, `turn_start`/`turn_end`, `session_stop`, and `agent_start`/`agent_end`.
+- `index.ts`: the extension: registers `say`, tracks the streamed message, wires the gate to `tool_call`, `tool_result`, `turn_start`/`turn_end`, `session_stop`, and `agent_start`/`agent_end`.
 - `shared/gate.ts`: pure logic (reply text before a call, final reply text, tool and block texts, the `AskGate` state), tested.
 - `types/omp.d.ts`: minimal types for the parts of OMP's extension API used here. OMP provides `@oh-my-pi/pi-coding-agent` at runtime, so it is not installed.
 

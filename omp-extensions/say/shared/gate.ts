@@ -37,6 +37,9 @@ export const RESUME_CONTEXT = [
   "If it explained a question they haven't answered in the chat, call `ask` with short labels. Otherwise go on with your work.",
 ].join(" ");
 
+export const ANSWERED_CONTEXT =
+  "If you have another question for the user, call `say` before you explain it. An explanation without that call ends your run and no form opens.";
+
 export const NO_EXPLANATION_REASON = [
   "Blocked: the user has no explanation for this question form yet.",
   "Text you write before a tool call can reach the user only as a short summary inside a collapsed thinking block, so it doesn't count, even if your context shows it in full.",

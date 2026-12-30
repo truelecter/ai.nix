@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import {
+  ANSWERED_CONTEXT,
   AskGate,
   RESUME_CONTEXT,
   SAY_DESCRIPTION,
@@ -104,7 +105,9 @@ export default function say(pi: ExtensionAPI): void {
     if (reason) return { block: true, reason };
   });
 
-  pi.on("tool_execution_end", (event) => {
-    if (event.toolName === "ask" && !event.isError) gate.askAnswered();
+  pi.on("tool_result", (event) => {
+    if (event.toolName !== "ask" || event.isError) return;
+    gate.askAnswered();
+    return { additionalContext: ANSWERED_CONTEXT };
   });
 }

@@ -1,23 +1,39 @@
 // Minimal ambient types for the parts of the OMP extension API this extension
 // uses. OMP provides these modules at runtime; they are not installed here.
-// Source (omp 18.3.2): packages/coding-agent/src/extensibility/extensions/types.ts
+// Source (omp 19.5.1): packages/coding-agent/src/extensibility/extensions/types.ts
 // and packages/coding-agent/src/extensibility/shared-events.ts in can1357/oh-my-pi.
 
 declare module "@oh-my-pi/pi-coding-agent" {
   export interface AgentMessage {
     role: string;
     content: unknown;
-    customType?: string;
+    stopReason?: string;
   }
 
   export interface AgentEndEvent {
     type: "agent_end";
     messages: AgentMessage[];
     willContinue?: boolean;
+    awaitingAsyncWork?: boolean;
+  }
+
+  export interface SessionStopEvent {
+    type: "session_stop";
+    last_assistant_message?: AgentMessage;
+  }
+
+  export interface SessionStopEventResult {
+    decision?: "block";
+    reason?: string;
   }
 
   export interface MessageUpdateEvent {
     type: "message_update";
+    message: AgentMessage;
+  }
+
+  export interface TurnEndEvent {
+    type: "turn_end";
     message: AgentMessage;
   }
 
@@ -33,20 +49,15 @@ declare module "@oh-my-pi/pi-coding-agent" {
     reason?: string;
   }
 
-  export interface ToolExecutionEndEvent {
-    type: "tool_execution_end";
+  export interface ToolResultEvent {
+    type: "tool_result";
     toolCallId: string;
     toolName: string;
     isError: boolean;
   }
 
-  export interface ContextEvent {
-    type: "context";
-    messages: AgentMessage[];
-  }
-
-  export interface ContextEventResult {
-    messages?: AgentMessage[];
+  export interface ToolResultEventResult {
+    additionalContext?: string;
   }
 
   export interface CustomMessagePayload {
@@ -83,9 +94,6 @@ declare module "@oh-my-pi/pi-coding-agent" {
     object<T extends Record<string, Schema<unknown>>>(
       shape: T,
     ): Schema<{ [K in keyof T]: T[K] extends Schema<infer V> ? V : never }>;
-    string(): Schema<string> & {
-      describe(description: string): Schema<string>;
-    };
   }
 
   type Handler<E, R = void> = (event: E) => Promise<R | void> | R | void;
@@ -98,19 +106,20 @@ declare module "@oh-my-pi/pi-coding-agent" {
     ): void;
     on(event: "agent_start", handler: Handler<{ type: "agent_start" }>): void;
     on(event: "agent_end", handler: Handler<AgentEndEvent>): void;
+    on(
+      event: "session_stop",
+      handler: Handler<SessionStopEvent, SessionStopEventResult>,
+    ): void;
     on(event: "turn_start", handler: Handler<{ type: "turn_start" }>): void;
+    on(event: "turn_end", handler: Handler<TurnEndEvent>): void;
     on(event: "message_update", handler: Handler<MessageUpdateEvent>): void;
     on(
       event: "tool_call",
       handler: Handler<ToolCallEvent, ToolCallEventResult>,
     ): void;
     on(
-      event: "tool_execution_end",
-      handler: Handler<ToolExecutionEndEvent>,
-    ): void;
-    on(
-      event: "context",
-      handler: Handler<ContextEvent, ContextEventResult>,
+      event: "tool_result",
+      handler: Handler<ToolResultEvent, ToolResultEventResult>,
     ): void;
     registerTool<T>(tool: ToolDefinition<T>): void;
     getActiveTools(): string[];

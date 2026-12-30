@@ -19,9 +19,8 @@
       };
     };
 
-    # Fork of getpaseo/paseo: an upstream release tag plus local-only OMP patches (custom messages
-    # as replies, discoverable host tools) and open upstream PRs, listed in FORK.md on the `local`
-    # branch; see AGENTS.md.
+    # Fork of getpaseo/paseo: an upstream release tag plus local-only OMP patches (discoverable
+    # host tools) and open upstream PRs, listed in FORK.md on the `local` branch; see AGENTS.md.
     paseo = {
       url = "github:truelecter/paseo/local";
       inputs.nixpkgs.follows = "latest";
